@@ -2,7 +2,7 @@
 
 **Veredito: inconclusivo.** Não passa no DSR; roda na demo só para acumular evidência em tempo real. Com o custo real
 da Kalshi (abaixo), só a base (ER 0,5, sem trailing) fica positiva; é ela que roda na demo desde 27/11/2026, sem o
-filtro de fluxo.
+filtro de fluxo. Em 2020-2024, anos não usados na escolha, continua positiva, mas quase só por 2020-2021.
 
 - Universo: 19 criptos da Binance (sem HYPE, pouca história), barras de 1 h, 2024-11-25 a 2026-11-25, custo 10 bps ida e volta.
 - Treino = 1º ano, teste = 2º ano (buy & hold igual-peso: −42%).
@@ -48,9 +48,34 @@ Simulado como uma porta aleatória com essas taxas por ativo e lado (200 sorteio
 vez de 1.597 e retorno total mediano de +68% em vez de +126% (10% piores: +13%). Sem sinal no prazo do robô, o filtro
 corta cerca de metade do ganho esperado. Desligado na demo em 27/11/2026 (`QUANT_FLOW_MIN=0`).
 
+## Anos não usados na escolha ([`historico.py`](historico.py), 28/11/2026)
+
+A configuração atual, sem mudar nada, de 2020-01-01 a 2024-11-24, com 35 bps e funding. Cada moeda recebe 1/N do
+capital (N = 12 a 19 conforme a listagem), sem reinvestir. Critério fixado antes de rodar: líquido positivo, Sharpe
+≥ 0,5, maioria dos anos positiva e positivo sem os 5 melhores trades. **Passa nos quatro, com margem pequena.**
+
+| Ano | Retorno | Sharpe | Maior queda |
+|---|---|---|---|
+| 2020 | +49,7% | 1,44 | −22% |
+| 2021 | +83,1% | 1,72 | −20% |
+| 2022 | −17,9% | −1,08 | −29% |
+| 2023 | +7,7% | 0,37 | −26% |
+| 2024 (até 24/11) | +14,8% | 0,49 | −34% |
+| Total | +137,4% | 0,86 | −35% |
+
+- **Quase todo o ganho é de 2020 e 2021.** De 2022 a 2024: +4,6%, Sharpe 0,07, queda de −35%.
+- Por trade: bruto +108 bps (contra +186 em 2024-2026), custo −33, funding −13; acerto de 17%.
+- Só comprado +191% (Sharpe 1,29); só vendido −54% (Sharpe −0,75). Cortar a venda agora seria escolher olhando o
+  resultado, em anos de alta.
+- Comprar e segurar a mesma cesta teve Sharpe 1,37, com quedas muito maiores.
+- Custo de 55 bps: +99%; de 70 bps (o dobro): +71%, Sharpe 0,44. Sem os 5 melhores trades: +39%; sem os 16: −33%.
+- Bootstrap por mês: P(média ≤ 0) = 2,6%. PSR 0,99; **DSR com 64 tentativas 0,28**, abaixo de 0,95.
+- Viés de sobrevivência: as 19 moedas foram escolhidas entre as que existem hoje, o que favorece o resultado.
+
 ## Reproduzir
 
 ```
+python historico.py baixar && python historico.py                    # 2020-2024, dentro desta pasta
 python -m quant.data.fetch_binance <MOEDA>USDT 1h 2024-11 2026-10   # para dados/raw/binance/h1_19/
 python -m quant.data.fetch_funding <MOEDA>USDT 2024-10 2026-10      # dados/raw/binance/<MOEDA>USDT_funding.csv
 cd estudos/trend_19cripto && python custo_real.py

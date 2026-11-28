@@ -21,7 +21,7 @@ descartadas** e teste contra uso de informação futura. Quem não passa fica em
 | [funding_carry](../estudos/funding_carry/README.md) | carry de funding | 5,2% a.a., com risco de liquidação em altas fortes | reprovado |
 | [runner_eth_1m](../estudos/runner_eth_1m/README.md) | `trend_follow` em ETH 1 min | PF 0,26–0,64 em três anos | reprovado |
 | [trend_eth_tf](../estudos/trend_eth_tf/README.md) | o mesmo em 15 min, 1 h, 4 h | 1 h: PF 0,73 e 1,07 | reprovado |
-| [trend_19cripto](../estudos/trend_19cripto/README.md) | o mesmo em 19 cripto, 1 h | positivo nos dois anos com custo real; DSR baixo | **inconclusivo** (roda na demo) |
+| [trend_19cripto](../estudos/trend_19cripto/README.md) | o mesmo em 19 cripto, 1 h | positivo em 2024–2026 e 2020–2024 com custo real, quase sem ganho em 2022–2024; DSR baixo | **inconclusivo** (roda na demo) |
 | [regras_historico](../estudos/regras_historico/README.md) | 8 regras simples de compra | nenhuma com t ≥ 3 | reprovado |
 | [vela_30min](../estudos/vela_30min/README.md) | prever a próxima vela de 30 min | sinal menor que o custo | reprovado |
 | [ia_intradia](../estudos/ia_intradia/README.md) | IA e regras intradia | entradas iguais ao acaso | reprovado |
@@ -41,11 +41,14 @@ Com custo de 35 bps ida e volta e *funding* (25/11/2024 a 31/10/2026):
 | Sharpe | 0,99 | 0,86 |
 | Queda máxima | −19% | −25% |
 
+A mesma configuração em anos não usados na escolha (2020 a 24/11/2024): +137% no total, Sharpe 0,86, mas
+2020 +50%, 2021 +83%, 2022 −18%, 2023 +8%, 2024 +15%; DSR 0,28 com 64 tentativas.
+
 Ressalvas importantes:
 
 - O 2º ano foi olhado várias vezes ao escolher variantes; o DSR no estudo (0,13 com 64 tentativas, com custo de
   10 bps) não separa o resultado do acaso.
-- Dois anos de história e moedas muito correlacionadas.
+- Moedas muito correlacionadas e escolhidas entre as que sobreviveram até hoje.
 - Os preços são da Binance; a execução é na demo da Kalshi.
 - Só a prova em dados novos, daqui para a frente, resolve.
 
