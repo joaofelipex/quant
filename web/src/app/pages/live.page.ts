@@ -13,7 +13,7 @@ export const LIVE_POLL_MS = 10000;
 
 const RESULTADO: Record<string, string> = {
   ok: 'sem sinal', entrada: 'entrou', stop: 'saiu no stop', saida_sinal: 'saiu por sinal', sem_fluxo: 'sinal sem apoio do fluxo',
-  bloqueada: 'bloqueada pelo risco', sem_margem: 'sem margem', sem_protecao: 'sem stop protetor', lacuna: 'lacuna de dados',
+  bloqueada: 'bloqueada pelo risco', sem_margem: 'sem margem', spread_alto: 'spread alto no livro',sem_protecao: 'sem stop protetor', lacuna: 'lacuna de dados',
 };
 
 /** Cor de fundo de uma celula: verde para positivo, vermelho para negativo, mais forte quanto maior o modulo. */

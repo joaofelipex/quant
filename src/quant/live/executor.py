@@ -40,6 +40,10 @@ class InsufficientFunds(RuntimeError):
     """A corretora recusou a ordem de ENTRADA por falta de saldo/margem. Nao adianta repetir na mesma barra."""
 
 
+class WideSpread(RuntimeError):
+    """Livro de ofertas aberto demais para ENTRAR (ou sem um dos lados). Saidas nunca sao recusadas por isso."""
+
+
 class Executor(ABC):
     @abstractmethod
     def position(self) -> Position | None:

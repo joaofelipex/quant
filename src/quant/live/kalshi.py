@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .executor import Executor, InsufficientFunds
+from .executor import Executor, InsufficientFunds, WideSpread
 from .models import Exit, Fill, Position
 
 log = logging.getLogger("quant.live")
@@ -62,6 +62,10 @@ class StopRejected(KalshiError):
     """A Kalshi recusou o stop protetor. O runner trata qualquer excecao de place_stop fechando a posicao e travando."""
 
 
+class KalshiWideSpread(KalshiError, WideSpread):
+    """Entrada recusada antes de mandar a ordem (a ordem manual trata como qualquer recusa da Kalshi)."""
+
+
 # codigos de rejeicao de exit trigger (docs.kalshi.com/margin) e o que cada um significa para o runner
 STOP_REJECTIONS = {
     "stop_loss_past_liquidation": "stop alem do preco de liquidacao (posicao alavancada demais para esse stop)",
@@ -83,6 +87,7 @@ def _error_code(text: str) -> str | None:
 
 class KalshiPerpsExecutor(Executor):
     MAX_BOOK_DEV = 0.03      # livro mais longe que isso do preco justo (mark) e ignorado: oferta perdida/stale
+    MAX_SPREAD = 0.01        # ENTRADA recusada com spread do livro acima disso (1% do meio)
     SLIPPAGE = 0.01          # teto de preco do limite IOC em relacao ao melhor preco do livro (1%)
     SETTLE_TRIES = 6         # espera a posicao refletir o fill (a Kalshi demora um instante a atualizar /positions)
     SETTLE_DELAY_S = 0.5
@@ -173,6 +178,8 @@ class KalshiPerpsExecutor(Executor):
         if m.get("status") != "active":
             raise KalshiError(f"mercado {self.ticker} nao esta ativo (status={m.get('status')})")
         bid, ask = m.get("bid"), m.get("ask")
+        if not reduce_only:
+            self._check_spread(float(bid or 0), float(ask or 0))
         ref = float(ask if side == 1 else bid or 0) or float(m["price"])
         mark = float(m["price"])
         if mark > 0 and abs(ref / mark - 1) > self.MAX_BOOK_DEV:
@@ -209,6 +216,14 @@ class KalshiPerpsExecutor(Executor):
             log.warning("fill parcial: %s de %s contratos", filled, count)
         self._await_position(None if before is None else max(before.qty - filled * self.unit, 0.0))
         return Fill(side, filled * self.unit, self._to_feed(avg), fee)
+
+    def _check_spread(self, bid: float, ask: float) -> None:
+        if bid <= 0 or ask <= 0:
+            raise KalshiWideSpread(f"{self.ticker}: livro sem um dos lados (bid={bid} ask={ask}); nada foi enviado")
+        spread = (ask - bid) / ((ask + bid) / 2)
+        if spread > self.MAX_SPREAD:
+            raise KalshiWideSpread(f"{self.ticker}: spread de {spread:.2%} acima do limite de {self.MAX_SPREAD:.2%} "
+                                   f"(bid={bid} ask={ask}); nada foi enviado")
 
     def _await_position(self, expect_qty: float | None) -> None:
         """Espera /positions refletir o fill. Sem isso o runner ve 'sem posicao' logo apos abrir e apaga o estado.

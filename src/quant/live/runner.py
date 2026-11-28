@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .executor import Executor, InsufficientFunds
+from .executor import Executor, InsufficientFunds, WideSpread
 from .feed import TIMEFRAME_SECONDS, Feed
 from .risk import RiskManager
 
@@ -353,6 +353,10 @@ class Runner:
                     log.warning("entrada pulada: %s", e)
                     self.stop = self.stop_dist = self.entry = None
                     result = "sem_margem"
+                except WideSpread as e:  # livro ruim: pula esta barra; se o sinal persistir, a proxima tenta de novo
+                    log.warning("entrada pulada: %s", e)
+                    self.stop = self.stop_dist = self.entry = None
+                    result = "spread_alto"
             else:
                 log.warning("entrada bloqueada: %s", why)
                 result = "bloqueada"

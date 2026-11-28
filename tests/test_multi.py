@@ -406,7 +406,7 @@ class TestSemMargem:
         ex.ticker = "KXDOGEPERP1"
         ex.unit, ex.tick, ex.whole, ex.min_qty, ex.market_version, ex.subaccount = 100.0, 0.0001, True, 1.0, 1, None
         ex.basis, ex.rebase = 1.0, False
-        ex._market = lambda: {"status": "active", "bid": "5.5", "ask": "5.6", "price": "5.55"}
+        ex._market = lambda: {"status": "active", "bid": "5.54", "ask": "5.56", "price": "5.55"}
         ex.position = lambda: None
 
         def sem_saldo(*a, **k):
@@ -484,7 +484,7 @@ class TestDadosRuins:
 
         ex._req = req
         with pytest.raises(Exception, match="sem fill"):  # nao enche porque nao ha liquidez perto do preco justo
-            ex.market_order(1, 0.004, 2762.0)
+            ex.market_order(1, 0.004, 2762.0, reduce_only=True)
         assert float(enviadas[0]["price"]) < 2.76 * 1.02  # o limite foi montado em volta de 2.76, nunca de 20
 
     def test_livro_normal_continua_usando_o_livro(self):
@@ -499,6 +499,77 @@ class TestDadosRuins:
         with pytest.raises(Exception, match="sem fill"):
             ex.market_order(1, 0.002, 1675.0)
         assert float(enviadas[0]["price"]) == pytest.approx(1.68 * 1.01, abs=0.0002)
+
+
+class TestSpread:
+    """Entrada recusada com o livro aberto demais; saidas passam sempre."""
+
+    @staticmethod
+    def executor(bid, ask):
+        from quant.live.kalshi import KalshiPerpsExecutor
+
+        ex = KalshiPerpsExecutor.__new__(KalshiPerpsExecutor)
+        ex.ticker, ex.unit, ex.tick, ex.whole, ex.min_qty = "KXETHPERP1", 0.001, 0.0001, True, 1.0
+        ex.market_version, ex.subaccount, ex.basis, ex.rebase = 1, None, 1.0, True
+        ex._market = lambda: {"status": "active", "bid": bid, "ask": ask, "price": "1.675"}
+        ex.enviadas = []
+
+        def req(method, path, **k):
+            if method == "POST":
+                ex.enviadas.append(k["body"])
+                return {"fill_count": "0"}
+            return {"positions": []}
+
+        ex._req = req
+        return ex
+
+    @pytest.mark.parametrize("bid,ask", [("1.66", "1.69"), ("0", "1.68"), ("1.67", None)])
+    def test_entrada_nao_envia_ordem(self, bid, ask):
+        from quant.live.executor import WideSpread
+        from quant.live.kalshi import KalshiError
+
+        ex = self.executor(bid, ask)
+        for side in (1, -1):
+            with pytest.raises(WideSpread, match="nada foi enviado") as e:
+                ex.market_order(side, 0.002, 1700.0)
+            assert isinstance(e.value, KalshiError)  # a ordem manual ja trata
+        assert ex.enviadas == [] and ex.basis == 1.0  # nem a base de preco muda
+
+    def test_logo_abaixo_do_limite_envia(self):
+        ex = self.executor("1.667", "1.683")  # 0,96%
+        with pytest.raises(Exception, match="sem fill"):
+            ex.market_order(1, 0.002, 1675.0)
+        assert len(ex.enviadas) == 1
+
+    def test_saida_passa_com_o_livro_aberto(self):
+        ex = self.executor("1.60", "1.75")
+        with pytest.raises(Exception, match="sem fill"):
+            ex.market_order(-1, 0.002, 1675.0, reduce_only=True)
+        assert ex.enviadas[0]["reduce_only"]
+
+    def test_runner_pula_a_barra(self, caplog):
+        from quant.live.executor import WideSpread
+
+        class LivroRuim(PaperExecutor):
+            def market_order(self, *a, **k):
+                raise WideSpread("spread de 3.00%")
+
+        bars = pd.DataFrame({"datetime": pd.date_range("2026-01-01", periods=5, freq="1min"),
+                             "open": 1.0, "high": 1.0, "low": 1.0, "close": 50.0})
+
+        class Feed:
+            def closed_bars(self, n):
+                return bars
+
+        r = Runner(Feed(), LivroRuim(), RiskManager(RiskLimits(max_qty=1e9, max_daily_loss=1e9)),
+                   lambda b: b.assign(signal=1, atr=1.0), qty=0.0, notional=25.0, timeframe="1m",
+                   state_path="/nao/grava.json")
+        r._save = lambda: None
+        r.now_fn = lambda: pd.Timestamp("2026-01-01 00:05:10")
+        with caplog.at_level(logging.WARNING):
+            assert r.step() == "spread_alto"
+        assert "entrada pulada" in caplog.text and r.entry is None and r.stop is None
+        assert r.last_bar == bars.iloc[-1]["datetime"] and not r.risk.halted
 
 
 class TestSoLong:

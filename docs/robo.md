@@ -21,6 +21,8 @@ Calculado no fechamento de cada barra, só com dados até ela:
 3. **Stop** conferido em todas as barras desde a última processada. Se há lacuna de dados com posição aberta, fecha e trava.
 4. **Saída por sinal oposto.**
 5. **Entrada**, se não há posição, o sinal é válido, o ATR é positivo, o filtro de fluxo (se ligado) apoia e o risco libera.
+   Na Kalshi, a ordem de entrada não é enviada se o livro estiver sem um dos lados ou com spread acima de 1%
+   (a barra é pulada; se o sinal persistir, a seguinte tenta de novo). Saídas não passam por essa checagem.
 6. **Proteção:** toda entrada ganha um stop na corretora. Se o stop não puder ser colocado, a posição é fechada e o ativo trava.
 7. A barra só é marcada como processada depois de tudo. Se algo falha, o passo se repete em 5 s.
 
