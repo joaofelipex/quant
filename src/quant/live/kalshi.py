@@ -20,8 +20,10 @@ import time
 import uuid
 from pathlib import Path
 
+import pandas as pd
+
 from .executor import Executor, InsufficientFunds
-from .models import Fill, Position
+from .models import Exit, Fill, Position
 
 log = logging.getLogger("quant.live")
 
@@ -84,6 +86,7 @@ class KalshiPerpsExecutor(Executor):
     SLIPPAGE = 0.01          # teto de preco do limite IOC em relacao ao melhor preco do livro (1%)
     SETTLE_TRIES = 6         # espera a posicao refletir o fill (a Kalshi demora um instante a atualizar /positions)
     SETTLE_DELAY_S = 0.5
+    EXIT_PAGES = 25          # paginas de execucoes lidas para achar a saida de uma posicao
 
     def __init__(self, ticker: str, key_id: str, private_key, *, env: str = "demo", margin_mode: str = "cross",
                  subaccount: int | None = None, session=None, rebase: bool | None = None):
@@ -218,6 +221,39 @@ class KalshiPerpsExecutor(Executor):
                 time.sleep(self.SETTLE_DELAY_S)
         log.warning("posicao na Kalshi nao refletiu o fill em %.1f s; o runner vai reconciliar no proximo passo",
                     self.SETTLE_TRIES * self.SETTLE_DELAY_S)
+
+    def exit_result(self, side: int, qty: float, since: float | None = None) -> Exit | None:
+        """Soma as execucoes de saida mais recentes deste mercado ate completar ``qty``. A API ignora filtro por
+        mercado e devolve da mais nova para a mais antiga: le pagina a pagina e para na primeira execucao de entrada."""
+        need = qty / self.unit
+        exit_side = "ask" if side == 1 else "bid"
+        start = (since - 600) if since else time.time() - 30 * 86400
+        params: dict = {"limit": 200, "min_ts": int(start)}
+        if self.subaccount is not None:
+            params["subaccount"] = self.subaccount
+        got = gross = fee = value = 0.0
+        by_stop = False
+        for _ in range(self.EXIT_PAGES):
+            res = self._req("GET", "/margin/fills", params=params)
+            fills = res.get("fills") or []
+            mine = [f for f in fills if f.get("ticker") == self.ticker]
+            for f in sorted(mine, key=lambda f: pd.Timestamp(f["created_time"]), reverse=True):
+                if f["side"] != exit_side:
+                    return None  # chegou na entrada sem completar a quantidade
+                count = float(f["count"])
+                take = min(count, need - got)
+                share = take / count
+                got += take
+                gross += float(f.get("realized_pnl") or 0) * share
+                fee += float(f.get("fees") or 0) * share
+                value += float(f["price"]) * take
+                by_stop |= f.get("order_source") == "system"
+                if got >= need - 0.005:
+                    return Exit(self._to_feed(value / got), gross, fee, by_stop)
+            if not fills or not res.get("cursor"):
+                break
+            params = {**params, "cursor": res["cursor"]}
+        return None
 
     def _trigger_path(self) -> str:
         return f"/margin/{self.mode}/positions/{self.ticker}/exit_trigger"

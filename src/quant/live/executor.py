@@ -5,7 +5,7 @@ import logging
 import time
 from abc import ABC, abstractmethod
 
-from .models import Fill, Position
+from .models import Exit, Fill, Position
 
 log = logging.getLogger("quant.live")
 
@@ -57,6 +57,11 @@ class Executor(ABC):
 
     def has_stop(self) -> bool | None:
         """Ha stop protetor ativo na corretora? ``None`` = nao sei / sem suporte (stop so por software)."""
+        return None
+
+    def exit_result(self, side: int, qty: float, since: float | None = None) -> Exit | None:
+        """Execucoes reais que fecharam uma posicao de lado ``side`` e tamanho ``qty`` (desde ``since``, epoch).
+        None = sem suporte ou execucoes incompletas: o chamador estima."""
         return None
 
     def export_state(self) -> dict | None:

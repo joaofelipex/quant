@@ -8,6 +8,7 @@ from pathlib import Path
 
 from quant.strategies import trend_follow as tf
 
+from . import ANOMALY_FILE
 from . import assets as assets_mod
 from .executor import BinanceFuturesExecutor, PaperExecutor
 from .feed import CcxtFeed, KalshiFeed, PublicSpotFeed
@@ -99,7 +100,8 @@ def build_runner() -> Runner:
                   timeframe=tfm, stop_atr=float(env("QUANT_STOP_ATR", "2.0")),
                   long_only=env("QUANT_DIRECTION", "both") == "long",
                   state_path=env("QUANT_STATE", "live_state.json"), kill_file=env("QUANT_KILL_FILE", "KILL"),
-                  trades_path=env("QUANT_TRADES_LOG") or None, label=f"{venue}/{mode}")
+                  trades_path=env("QUANT_TRADES_LOG") or None, label=f"{venue}/{mode}",
+                  anomaly_file=Path(env("QUANT_STATE", "live_state.json")).parent / ANOMALY_FILE)
 
 
 def flow_gate(asset: str, minimum: float, snap=None):
@@ -150,7 +152,8 @@ def build_multi(env=os.environ.get) -> MultiRunner:
                           state_path=state_dir / f"live_state.{a}.json",
                           kill_file=kill, trades_path=trades, label=f"{venue}/{mode}:{a}",
                           flow_gate=flow_gate(a, flow_min) if flow_min > 0 else None,
-                          trail_atr=float(env("QUANT_TRAIL_ATR", "0")), vol_size=env("QUANT_VOL_SIZE", "0") == "1")
+                          trail_atr=float(env("QUANT_TRAIL_ATR", "0")), vol_size=env("QUANT_VOL_SIZE", "0") == "1",
+                          anomaly_file=state_dir / ANOMALY_FILE)
         except Exception:  # noqa: BLE001 - um mercado fora do ar nao pode impedir os outros de subirem
             log.exception("nao consegui preparar %s; seguindo sem ele", a)
             return None

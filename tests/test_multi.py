@@ -620,7 +620,7 @@ class TestDestravarRisco:
         self.write(tmp_path, "live_state.paper-antigo.json")
         run = self.run_fake()
         res = control.reset_risk(tmp_path / "live_state.json", tmp_path / "KILL", run)
-        assert res == {"ok": True, "erro": "", "reset": 1, "religado": True}
+        assert res == {"ok": True, "erro": "", "reset": 1, "anomalia": False, "religado": True}
         btc = json.loads((tmp_path / "live_state.BTC.json").read_text())
         assert btc["risk"]["halted"] is False and btc["risk"]["pnl"] == 0.0 and btc["risk"]["trades"] == 0
         assert btc["entry"] == ent and btc["stop"] == 9.0  # posicao e stop intactos

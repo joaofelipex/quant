@@ -17,6 +17,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .live import ANOMALY_FILE
 from .live import assets as assets_mod
 
 log = logging.getLogger("quant.observ")
@@ -131,6 +132,8 @@ def problems(snap: dict) -> list[dict]:
             add("bad", f"serviço {s['nome']}: {estado}")
     if snap["kill"]:
         add("bad", "kill-switch acionado: nada abre até removê-lo")
+    if snap.get("anomalia"):
+        add("bad", f"entradas travadas ({snap['anomalia']}): revise e use Destravar risco")
     ia = snap["ia"]
     if ia["ligada"] and (ia["ultimo_ciclo_s"] is None or ia["ultimo_ciclo_s"] > ia["intervalo_min"] * 180):
         add("bad", "IA ligada, mas sem ciclo recente")
@@ -151,7 +154,7 @@ def problems(snap: dict) -> list[dict]:
 
 def snapshot(*, fills: list[dict], balance: dict, positions: list[dict], funding: list[dict], stops: dict[str, bool],
              decisions: list[dict], agent_cfg: dict, local_pnl: float, services: list[dict], runner: list[dict],
-             kill: bool, equity: list[list], now: float) -> dict:
+             kill: bool, equity: list[list], now: float, anomalia: str = "") -> dict:
     trips = round_trips(fills, ai_opens(decisions))
     aberto = sum(float(p.get("unrealized_pnl") or 0) for p in positions)
     bruto = sum(v["bruto"] for v in trips)
@@ -190,6 +193,7 @@ def snapshot(*, fills: list[dict], balance: dict, positions: list[dict], funding
         "servicos": services,
         "travados": [{"asset": r["asset"], "motivo": r["reason"]} for r in runner if r["halted"]],
         "kill": kill,
+        "anomalia": anomalia,
         "equity": equity[-EQUITY_POINTS:],
     }
     snap["problemas"] = problems(snap)
@@ -233,6 +237,15 @@ def sync_fills(ex, path: Path) -> list[dict]:
         with path.open("a", encoding="utf-8") as f:
             f.writelines(json.dumps(x) + "\n" for x in new)
     return list(known.values()) + new
+
+
+def read_anomaly(state_dir: Path) -> str:
+    """Ultima linha do aviso de perda anormal, ou "" se nao ha trava."""
+    try:
+        lines = (state_dir / ANOMALY_FILE).read_text(encoding="utf-8").strip().splitlines()
+    except OSError:
+        return ""
+    return lines[-1] if lines else "perda anormal"
 
 
 def unit_states() -> list[dict]:
@@ -287,7 +300,8 @@ def collect(env=os.environ.get, now: float | None = None) -> dict:
                     agent_cfg=agent.load_config(agent_dir / "config.json"),
                     local_pnl=sum(t["pnl"] for t in local["trades"] if t["origem"].startswith("kalshi")),
                     services=unit_states(), runner=control.assets_summary(state_dir, names, now),
-                    kill=Path(env("QUANT_KILL_FILE", "/var/lib/quant/KILL")).exists(), equity=_jsonl(history), now=now)
+                    kill=Path(env("QUANT_KILL_FILE", "/var/lib/quant/KILL")).exists(), equity=_jsonl(history), now=now,
+                    anomalia=read_anomaly(state_dir))
     tmp = out_dir / "metrics.tmp"
     tmp.write_text(json.dumps(snap), encoding="utf-8")
     tmp.replace(out_dir / "metrics.json")

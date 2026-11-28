@@ -51,6 +51,10 @@ A decisão final antes de qualquer **entrada**; saídas nunca são bloqueadas.
 | Operações por dia por ativo | 20 | sim |
 | Dado atrasado | barra fechada há mais de 120 s | a cada barra |
 | Kill-switch, posição órfã, falha de stop, lacuna, fechamento parcial | travam o ativo | **não**: use *Destravar risco* (admin) |
+| Perda anormal | prejuízo, sem taxas, acima de 3 × o risco planejado no stop e de US$ 1: trava o ativo e as entradas de **todos** (arquivo `ANOMALIA`), inclusive da IA fora da sombra | **não**: revise e use *Destravar risco* |
+
+Quando a corretora fecha a posição (stop), o resultado registrado vem das **execuções reais**. Se elas não puderem ser
+lidas, é estimado pelo preço do stop e marcado como `(estimado)`.
 
 ## Parâmetros
 

@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .live import ANOMALY_FILE
 from .live import assets as assets_mod
 
 log = logging.getLogger("quant.agent")
@@ -155,6 +156,7 @@ class Ctx:
     runner_assets: set[str] = field(default_factory=set)
     runner_active: bool = False
     kill: bool = False
+    anomaly: bool = False                    # perda anormal no robo, sem revisao
     mode_ok: bool = True                     # kalshi + testnet
     pnl_today: float = 0.0                   # PnL realizado hoje das trades do agente
     pnl_unknown: bool = False                # a corretora nao respondeu: sem a perda do dia, nada abre
@@ -234,6 +236,8 @@ def validate(actions: list, ctx: Ctx, cfg: dict) -> tuple[list[dict], list[dict]
                 refuse(a, "lado deve ser comprado ou vendido")
             elif side < 0 and cfg["long_only"]:
                 refuse(a, "agente so opera comprado (long_only)")
+            elif ctx.anomaly and not cfg["shadow"]:
+                refuse(a, "perda anormal no robo pendente de revisao")
             elif ctx.pnl_unknown and not cfg["shadow"]:
                 refuse(a, "sem a perda do dia confirmada na corretora")
             elif ctx.pnl_today <= -cfg["max_daily_loss"] and not cfg["shadow"]:  # sombra nao arrisca saldo
@@ -472,6 +476,7 @@ class Deps:
     record_flow: Callable[[list[dict], int], None] = lambda rows, ts: None
     is_open: Callable[[str], bool] = lambda asset: True   # mercado em horario de negociacao
     now: Callable[[], float] = time.time
+    anomaly: Callable[[], bool] = lambda: False
 
 
 def run_cycle(cfg: dict, deps: Deps, book: dict, closed: dict | None = None) -> dict:
@@ -499,7 +504,7 @@ def run_cycle(cfg: dict, deps: Deps, book: dict, closed: dict | None = None) -> 
     today = deps.pnl_today(now)
     ctx = Ctx(universe=set(universe), held=held, runner_assets=runner_assets, runner_active=runner_active,
               kill=deps.kill(), mode_ok=deps.mode_ok(), pnl_today=today or 0.0, pnl_unknown=today is None,
-              last_close=last_close, now=now)
+              last_close=last_close, now=now, anomaly=deps.anomaly())
     rec.update(universo=len(universe), fotos=len(rows), posicoes=sorted(held), pnl_dia=round(ctx.pnl_today, 4))
     if cfg["shadow"]:
         rec["sombra"] = True
@@ -771,7 +776,8 @@ def real_deps(env=os.environ.get, directory: Path = AGENT_DIR) -> Deps:
         pnl_today=pnl_today,
         last_close=lambda: trades_of_agent(trades, time.time())[1],
         kill=lambda: kill.exists(), mode_ok=lambda: env("QUANT_MODE") == "testnet" and env("QUANT_VENUE") == "kalshi",
-        record_flow=lambda rows, ts: flow.write_rows(rows, flow_dir, ts), is_open=is_open)
+        record_flow=lambda rows, ts: flow.write_rows(rows, flow_dir, ts), is_open=is_open,
+        anomaly=lambda: (state_dir / ANOMALY_FILE).exists())
 
 
 def _read_runtime(path: Path) -> dict[str, str]:

@@ -23,6 +23,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .live import ANOMALY_FILE
+
 SERVICE = "quant-live"
 ENV_WHITELIST = ("QUANT_MODE", "QUANT_VENUE", "QUANT_SYMBOL", "QUANT_TIMEFRAME", "QUANT_QTY", "QUANT_MAX_DAILY_LOSS",
                  "QUANT_STOP_ATR", "QUANT_TESTNET_KIND", "QUANT_ASSETS", "QUANT_NOTIONAL", "QUANT_MAX_TOTAL_LOSS",
@@ -146,11 +148,15 @@ def reset_risk(state_path: Path, kill_file: Path, run=None) -> dict:
             tmp.write_text(json.dumps(st))
             tmp.replace(f)
             changed += 1
+    anomaly = state_path.parent / ANOMALY_FILE
+    cleared = anomaly.exists()
+    anomaly.unlink(missing_ok=True)  # a pessoa que destrava e quem revisou a perda anormal
     started = ""
     if was_active:
         r = run(["systemctl", "start", SERVICE])
         started = "" if r.returncode == 0 else f"destravado, mas nao religou o runner: {(r.stderr or '').strip()[:200]}"
-    return {"ok": not started, "erro": started, "reset": changed, "religado": was_active and not started}
+    return {"ok": not started, "erro": started, "reset": changed, "anomalia": cleared,
+            "religado": was_active and not started}
 
 
 def agent_status(directory: Path, key_file: Path = Path("/etc/quant/agent.env")) -> dict:

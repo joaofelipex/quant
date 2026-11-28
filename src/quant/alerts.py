@@ -22,6 +22,8 @@ import urllib.request
 from email.message import EmailMessage
 from pathlib import Path
 
+from .observ import read_anomaly
+
 NAME = "quant@vm"
 
 
@@ -69,7 +71,8 @@ def snapshot(*, run=None, state_path: Path, selfcheck_path: Path, kill_file: Pat
             "halted": bool((state.get("risk") or {}).get("halted")),
             "halt_reason": (state.get("risk") or {}).get("reason", ""),
             "selfcheck_ok": None if sc is None else bool(sc.get("ok")),
-            "n_trades": count_trades(trades_path)}
+            "n_trades": count_trades(trades_path),
+            "anomalia": read_anomaly(state_path.parent)}
 
 
 def diff_events(snap: dict, prev: dict | None, new_trades: list[dict] | None = None) -> list[str]:
@@ -88,6 +91,8 @@ def diff_events(snap: dict, prev: dict | None, new_trades: list[dict] | None = N
         ev.append("KILL-SWITCH acionado: posição fechada e runner parado.")
     if snap["halted"] and not prev.get("halted"):
         ev.append(f"TRAVA DE RISCO: {snap['halt_reason'] or 'sem motivo registrado'}.")
+    if snap.get("anomalia") and snap["anomalia"] != prev.get("anomalia"):
+        ev.append(f"PERDA ANORMAL: entradas travadas até revisão. {snap['anomalia']}")
     if snap["selfcheck_ok"] is False and prev.get("selfcheck_ok") is not False:
         ev.append("Autoverificação da VM FALHOU (testes ou saúde). Veja o cartão no painel.")
     if snap["selfcheck_ok"] and prev.get("selfcheck_ok") is False:

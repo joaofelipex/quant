@@ -38,6 +38,9 @@ def _px(x: float) -> str:
 
 _TRADES_LOCK = threading.Lock()  # varios ativos (threads) acrescentam ao mesmo CSV
 RETRY_DELAY_S = 5.0  # apos erro num passo, tenta de novo logo (a barra ainda nao foi marcada como processada)
+# perda anormal: prejuizo (sem taxas) acima de N vezes o risco planejado no stop e acima do piso (moeda da conta)
+ANOMALY_RISK_MULT = 3.0
+ANOMALY_MIN_LOSS = 1.0
 
 
 def _utc_now() -> pd.Timestamp:
@@ -62,7 +65,8 @@ class Runner:
                  state_path: str | Path = "live_state.json", kill_file: str | Path = "KILL",
                  now_fn: Callable[[], pd.Timestamp] = _utc_now, trades_path: str | Path | None = None,
                  label: str = "", notional: float | None = None, long_only: bool = False,
-                 flow_gate: Callable[[int], bool] | None = None, trail_atr: float = 0.0, vol_size: bool = False):
+                 flow_gate: Callable[[int], bool] | None = None, trail_atr: float = 0.0, vol_size: bool = False,
+                 anomaly_file: str | Path | None = None):
         self.feed, self.executor, self.risk, self.signals = feed, executor, risk, signals
         self.qty, self.stop_atr, self.warmup = qty, stop_atr, warmup
         self.long_only = long_only  # so ABRE comprado; o sinal de venda continua fechando uma compra aberta
@@ -74,6 +78,7 @@ class Runner:
         self.bar_s = TIMEFRAME_SECONDS[timeframe]
         self.state_path, self.kill_file, self.now_fn = Path(state_path), Path(kill_file), now_fn
         self.trades_path = Path(trades_path) if trades_path else None
+        self.anomaly_file = Path(anomaly_file) if anomaly_file else None  # existe = nenhuma entrada
         self.label = label  # ex.: "kalshi/testnet"; vai em cada linha do historico de trades
         self.last_bar: pd.Timestamp | None = None
         self.view: dict | None = None  # o que a ultima barra mostrou (so informativo, para o painel)
@@ -140,6 +145,25 @@ class Runner:
         except OSError:
             log.exception("nao consegui gravar o historico de trades")
 
+    def _check_anomaly(self, gross: float, qty: float, ts: pd.Timestamp) -> None:
+        """Perda muito maior que a planejada no stop e sinal de falha (preco absurdo, stop que nao segurou): trava este
+        ativo e, pelo arquivo, as entradas de todos, ate uma pessoa revisar. Saidas e stops continuam valendo."""
+        if not self.stop_dist:
+            return
+        planned = self.stop_dist * qty
+        if -gross <= max(ANOMALY_RISK_MULT * planned, ANOMALY_MIN_LOSS):
+            return
+        reason = f"perda anormal: {gross:.2f} com risco planejado de {planned:.2f}"
+        log.error("%s %s; entradas travadas ate revisao", self.label, reason)
+        self.risk.halt(reason)
+        if self.anomaly_file is None:
+            return
+        try:
+            with _TRADES_LOCK, self.anomaly_file.open("a", encoding="utf-8") as f:
+                f.write(f"{ts} {self.label} {reason}" + chr(10))
+        except OSError:
+            log.exception("nao consegui gravar o aviso de perda anormal")
+
     # ---- ordens -----------------------------------------------------------------------------------------------
     def _cancel_stops(self) -> None:
         try:
@@ -175,10 +199,12 @@ class Runner:
         if pos is not None and fills:
             qty = sum(f.qty for f in fills)
             saida = sum(f.fee for f in fills)
-            pnl = sum((f.price - pos.entry) * pos.side * f.qty for f in fills) - saida - self._entry_fee(qty, saida)
+            gross = sum((f.price - pos.entry) * pos.side * f.qty for f in fills)
+            pnl = gross - saida - self._entry_fee(qty, saida)
             self.risk.record_trade(pnl, ts)
             self._record_trade(ts, pos.side, qty, pos.entry, fills[-1].price, pnl, why)
             log.info("saida (%s) @ %.4f pnl=%.2f", why, fills[-1].price, pnl)
+            self._check_anomaly(gross, qty, ts)
         if rest is not None:  # sobrou posicao: NAO apaga o estado nem os stops; trava entradas ate alguem olhar
             log.error("posicao nao fechou por inteiro (restam %.6g); mantendo stop e travando entradas", rest.qty)
             if self.entry is not None:
@@ -209,13 +235,20 @@ class Runner:
         if pos is None:
             if self.entry is not None:  # fechada fora do runner (tipicamente o stop da corretora disparou)
                 e = self.entry
-                # estimativa: saiu no stop, pagando na saida a mesma taxa da entrada
-                fee = float(e.get("fee") or 0.0)
-                pnl = (float(self.stop) - e["price"]) * e["side"] * e["qty"] - 2 * fee
+                real = self._exit_result(e)
+                if real is not None:  # o que a corretora executou de fato
+                    price, gross = real.price, real.gross
+                    pnl = gross - real.fee - self._entry_fee(e["qty"], real.fee)
+                    why = "stop da corretora" if real.by_stop else "fechada fora do runner"
+                else:  # estimativa: saiu no stop, pagando na saida a mesma taxa da entrada
+                    price = float(self.stop)
+                    gross = (price - e["price"]) * e["side"] * e["qty"]
+                    pnl = gross - 2 * float(e.get("fee") or 0.0)
+                    why = "stop da corretora (estimado)"
                 self.risk.record_trade(pnl, now)
-                self._record_trade(now, e["side"], e["qty"], e["price"], float(self.stop), pnl,
-                                   "stop da corretora (estimado)")
-                log.warning("posicao fechada fora do runner (stop da corretora?); pnl estimado %.2f", pnl)
+                self._record_trade(now, e["side"], e["qty"], e["price"], price, pnl, why)
+                log.warning("posicao fechada fora do runner (%s); pnl %.2f", why, pnl)
+                self._check_anomaly(gross, e["qty"], now)
                 self._cancel_stops()
             self.stop = self.stop_dist = self.entry = self.ext = None  # inclui entrada que nao chegou a preencher
         elif self.entry is None and self.stop_dist is not None:  # preencheu mas a confirmacao se perdeu: adota
@@ -229,6 +262,14 @@ class Runner:
             self._protect(pos.side, pos.qty, now)
             pos = self.executor.position()
         return pos
+
+    def _exit_result(self, entry: dict):
+        """Execucoes reais da saida; None se a corretora nao informa ou a consulta falha (nunca trava o passo)."""
+        try:
+            return self.executor.exit_result(entry["side"], entry["qty"], entry.get("ts"))
+        except Exception:  # noqa: BLE001
+            log.exception("nao consegui ler as execucoes da saida; vou estimar")
+            return None
 
     def _first_stop_hit(self, new: pd.DataFrame, side: int) -> float | None:
         """Preco de saida da PRIMEIRA barra nova que tocou o stop (gap: sai na abertura, como no backtest)."""
@@ -302,6 +343,8 @@ class Runner:
         if pos is None and entry_sig != 0 and result == "ok" and atr_ok:
             weight = self._weight(sigs, float(last["close"]))
             ok, why = self.risk.check_entry(self._size(float(last["close"]), weight), now, bar_close)
+            if ok and self.anomaly_file is not None and self.anomaly_file.exists():
+                ok, why = False, "perda anormal pendente de revisao"
             if ok:
                 try:
                     protected = self._enter(entry_sig, float(last["close"]), float(row["atr"]), now, weight)
@@ -324,7 +367,7 @@ class Runner:
         self.stop, self.entry = hint - sig * self.stop_dist, None  # provisorios; salvos antes de mandar a ordem
         self._save()
         fill = self.executor.market_order(sig, self._size(hint, weight), hint)
-        self.entry = {"side": sig, "qty": fill.qty, "price": fill.price, "fee": fill.fee}
+        self.entry = {"side": sig, "qty": fill.qty, "price": fill.price, "fee": fill.fee, "ts": now.timestamp()}
         self.ext = fill.price
         self.stop = fill.price - sig * self.stop_dist
         log.info("entrada %+d @ %.4f stop=%.4f", sig, fill.price, self.stop)
