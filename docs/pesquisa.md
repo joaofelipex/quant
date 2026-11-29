@@ -22,6 +22,7 @@ descartadas** e teste contra uso de informação futura. Quem não passa fica em
 | [runner_eth_1m](../estudos/runner_eth_1m/README.md) | `trend_follow` em ETH 1 min | PF 0,26–0,64 em três anos | reprovado |
 | [trend_eth_tf](../estudos/trend_eth_tf/README.md) | o mesmo em 15 min, 1 h, 4 h | 1 h: PF 0,73 e 1,07 | reprovado |
 | [trend_19cripto](../estudos/trend_19cripto/README.md) | o mesmo em 19 cripto, 1 h | positivo em 2024–2026 e 2020–2024 com custo real, quase sem ganho em 2022–2024; DSR baixo | **inconclusivo** (roda na demo) |
+| [trend_multimercado](../estudos/trend_multimercado/README.md) | a mesma configuração em metais, índices e câmbio | −32% com custo e −3% sem custo em 2015–2026 | reprovado |
 | [regras_historico](../estudos/regras_historico/README.md) | 8 regras simples de compra | nenhuma com t ≥ 3 | reprovado |
 | [vela_30min](../estudos/vela_30min/README.md) | prever a próxima vela de 30 min | sinal menor que o custo | reprovado |
 | [ia_intradia](../estudos/ia_intradia/README.md) | IA e regras intradia | entradas iguais ao acaso | reprovado |
