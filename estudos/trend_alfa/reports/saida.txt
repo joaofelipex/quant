@@ -1,0 +1,80 @@
+﻿
+### Teste A (como no sim.py)
+2020-01 a 2026-10
+  estrategia retorno  +332.5% | Sharpe  1.00 | maior queda  -51.0%
+  cesta      retorno  +574.9% | Sharpe  1.06 | maior queda -127.9%
+  diario: alfa +38.5% a.a. (t +2.03), beta +0.12, correlacao +0.20
+  mensal: alfa +27.3% a.a. (t +1.57), beta +0.25
+2020-01 a 2024-11
+  estrategia retorno  +198.2% | Sharpe  0.93 | maior queda  -41.1%
+  cesta      retorno  +560.6% | Sharpe  1.37 | maior queda -127.9%
+  diario: alfa +28.8% a.a. (t +1.42), beta +0.10, correlacao +0.20
+  mensal: alfa +10.2% a.a. (t +0.75), beta +0.26
+2024-11 a 2026-10
+  estrategia retorno  +134.2% | Sharpe  1.16 | maior queda  -51.0%
+  cesta      retorno   +14.3% | Sharpe  0.11 | maior queda  -78.2%
+  diario: alfa +68.0% a.a. (t +1.54), beta +0.19, correlacao +0.22
+  mensal: alfa +66.1% a.a. (t +1.66), beta +0.15
+PSR 0.996 | DSR com 64 tentativas 0.599
+
+### Teste A (peso causal)
+2020-01 a 2026-10
+  estrategia retorno  +356.1% | Sharpe  0.98 | maior queda  -50.0%
+  cesta      retorno  +574.9% | Sharpe  1.06 | maior queda -127.9%
+  diario: alfa +41.1% a.a. (t +2.00), beta +0.13, correlacao +0.20
+  mensal: alfa +28.8% a.a. (t +1.63), beta +0.28
+2020-01 a 2024-11
+  estrategia retorno  +224.5% | Sharpe  0.92 | maior queda  -47.0%
+  cesta      retorno  +560.6% | Sharpe  1.37 | maior queda -127.9%
+  diario: alfa +32.6% a.a. (t +1.41), beta +0.12, correlacao +0.19
+  mensal: alfa +12.8% a.a. (t +0.82), beta +0.29
+2024-11 a 2026-10
+  estrategia retorno  +131.6% | Sharpe  1.13 | maior queda  -50.0%
+  cesta      retorno   +14.3% | Sharpe  0.11 | maior queda  -78.2%
+  diario: alfa +66.7% a.a. (t +1.51), beta +0.19, correlacao +0.21
+  mensal: alfa +64.8% a.a. (t +1.69), beta +0.15
+PSR 0.996 | DSR com 64 tentativas 0.578
+
+### Teste B (como no sim.py, estresse de funding 0% a.a.): 638 trades, 11 moedas (2 a 11 ao mesmo tempo)
+estrategia retorno  +228.0% | Sharpe  1.42 | maior queda  -45.3%
+cesta      retorno  +120.3% | Sharpe  0.56 | maior queda -152.2%
+  2017 retorno   +98.0% | Sharpe  2.18 | maior queda  -43.9% | cesta +148%
+  2018 retorno   +74.4% | Sharpe  1.31 | maior queda  -45.3% | cesta -68%
+  2019 retorno   +55.6% | Sharpe  1.17 | maior queda  -25.1% | cesta +41%
+  so comprado: +166.7% (soma por trade)
+  so vendido: +35.5% (soma por trade)
+  total por trade +202.2%; sem os 5 melhores +43.7%
+  alfa +86.6% a.a. (t +2.24), beta +0.19
+
+### Teste B (como no sim.py, estresse de funding 10% a.a.): 638 trades, 11 moedas (2 a 11 ao mesmo tempo)
+estrategia retorno  +216.5% | Sharpe  1.35 | maior queda  -45.8%
+cesta      retorno  +120.3% | Sharpe  0.56 | maior queda -152.2%
+  2017 retorno   +96.4% | Sharpe  2.14 | maior queda  -43.9% | cesta +148%
+  2018 retorno   +69.5% | Sharpe  1.22 | maior queda  -45.8% | cesta -68%
+  2019 retorno   +50.6% | Sharpe  1.07 | maior queda  -26.6% | cesta +41%
+  so comprado: +161.0% (soma por trade)
+  so vendido: +29.9% (soma por trade)
+  total por trade +190.9%; sem os 5 melhores +33.7%
+  alfa +81.8% a.a. (t +2.12), beta +0.19
+
+### Teste B (peso causal, estresse de funding 0% a.a.): 638 trades, 11 moedas (2 a 11 ao mesmo tempo)
+estrategia retorno  +309.8% | Sharpe  1.32 | maior queda  -76.3%
+cesta      retorno  +120.3% | Sharpe  0.56 | maior queda -152.2%
+  2017 retorno  +161.3% | Sharpe  2.15 | maior queda  -76.3% | cesta +148%
+  2018 retorno   +90.7% | Sharpe  1.20 | maior queda  -57.2% | cesta -68%
+  2019 retorno   +57.7% | Sharpe  1.14 | maior queda  -27.4% | cesta +41%
+  so comprado: +229.0% (soma por trade)
+  so vendido: +45.5% (soma por trade)
+  total por trade +274.4%; sem os 5 melhores +43.8%
+  alfa +116.7% a.a. (t +2.17), beta +0.27
+
+### Teste B (peso causal, estresse de funding 10% a.a.): 638 trades, 11 moedas (2 a 11 ao mesmo tempo)
+estrategia retorno  +295.1% | Sharpe  1.25 | maior queda  -76.4%
+cesta      retorno  +120.3% | Sharpe  0.56 | maior queda -152.2%
+  2017 retorno  +159.0% | Sharpe  2.12 | maior queda  -76.4% | cesta +148%
+  2018 retorno   +83.8% | Sharpe  1.11 | maior queda  -58.0% | cesta -68%
+  2019 retorno   +52.3% | Sharpe  1.03 | maior queda  -29.0% | cesta +41%
+  so comprado: +221.7% (soma por trade)
+  so vendido: +38.4% (soma por trade)
+  total por trade +260.1%; sem os 5 melhores +31.4%
+  alfa +110.5% a.a. (t +2.06), beta +0.27

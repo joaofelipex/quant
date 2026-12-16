@@ -1,0 +1,41 @@
+﻿PESO DO ROBO (mediana de 300 barras): onde se le 'peso causal', e este peso
+
+### Teste A (peso causal)
+2020-01 a 2026-10
+  estrategia retorno  +247.9% | Sharpe  0.76 | maior queda  -65.7%
+  cesta      retorno  +574.9% | Sharpe  1.06 | maior queda -127.9%
+  diario: alfa +26.5% a.a. (t +1.41), beta +0.12, correlacao +0.19
+  mensal: alfa +14.6% a.a. (t +0.95), beta +0.26
+2020-01 a 2024-11
+  estrategia retorno  +164.9% | Sharpe  0.71 | maior queda  -65.7%
+  cesta      retorno  +560.6% | Sharpe  1.37 | maior queda -127.9%
+  diario: alfa +20.9% a.a. (t +0.93), beta +0.11, correlacao +0.19
+  mensal: alfa +1.8% a.a. (t +0.13), beta +0.28
+2024-11 a 2026-10
+  estrategia retorno   +83.0% | Sharpe  0.87 | maior queda  -44.4%
+  cesta      retorno   +14.3% | Sharpe  0.11 | maior queda  -78.2%
+  diario: alfa +41.9% a.a. (t +1.16), beta +0.13, correlacao +0.19
+  mensal: alfa +41.1% a.a. (t +1.30), beta +0.06
+PSR 0.978 | DSR com 64 tentativas 0.346
+
+### Teste B (peso causal, estresse de funding 0% a.a.): 638 trades, 11 moedas (2 a 11 ao mesmo tempo)
+estrategia retorno  +244.5% | Sharpe  1.18 | maior queda  -66.9%
+cesta      retorno  +120.3% | Sharpe  0.56 | maior queda -152.2%
+  2017 retorno  +144.7% | Sharpe  2.14 | maior queda  -66.9% | cesta +148%
+  2018 retorno   +58.7% | Sharpe  0.89 | maior queda  -58.3% | cesta -68%
+  2019 retorno   +41.2% | Sharpe  1.06 | maior queda  -23.6% | cesta +41%
+  so comprado: +202.3% (soma por trade)
+  so vendido: +9.5% (soma por trade)
+  total por trade +211.8%; sem os 5 melhores +0.6%
+  alfa +89.7% a.a. (t +1.94), beta +0.26
+
+### Teste B (peso causal, estresse de funding 10% a.a.): 638 trades, 11 moedas (2 a 11 ao mesmo tempo)
+estrategia retorno  +233.0% | Sharpe  1.12 | maior queda  -67.0%
+cesta      retorno  +120.3% | Sharpe  0.56 | maior queda -152.2%
+  2017 retorno  +142.4% | Sharpe  2.10 | maior queda  -67.0% | cesta +148%
+  2018 retorno   +53.4% | Sharpe  0.81 | maior queda  -59.1% | cesta -68%
+  2019 retorno   +37.1% | Sharpe  0.95 | maior queda  -24.8% | cesta +41%
+  so comprado: +196.4% (soma por trade)
+  so vendido: +4.2% (soma por trade)
+  total por trade +200.6%; sem os 5 melhores -9.1%
+  alfa +84.8% a.a. (t +1.84), beta +0.26
