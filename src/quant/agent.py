@@ -738,7 +738,7 @@ def real_deps(env=os.environ.get, directory: Path = AGENT_DIR) -> Deps:
             return float(ex._market()["price"]) / ex.unit
         return manual.execute(req, ex, price_fn=price, kill_file=kill, trades_path=trades,
                               save_basis=manual._save_basis_factory(state), label=f"kalshi/testnet:{asset}",
-                              why=f"ia: {a.get('motivo', '')[:80]}")
+                              why=f"ia: {a.get('motivo', '')[:80]}", strategy="ia")
 
     def is_open(a: str) -> bool:
         url = f"{KalshiFeed.HOSTS['demo']}/trade-api/v2/margin/markets/{assets_mod.ticker(a)}"

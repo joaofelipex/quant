@@ -366,9 +366,15 @@ def trades_summary(path: Path, n: int = 200) -> dict:
         try:
             trades.append({"ts": r["ts"], "origem": r.get("origem", ""), "side": int(r["side"]), "qty": float(r["qty"]),
                            "entrada": float(r["entrada"]), "saida": float(r["saida"]), "pnl": float(r["pnl"]),
-                           "motivo": r.get("motivo", "")})
+                           "motivo": r.get("motivo", ""), "estrategia": r.get("estrategia") or "legado"})
         except (KeyError, ValueError):
             continue
+    by_strategy: dict[str, dict] = {}
+    for t in trades:
+        g = by_strategy.setdefault(t["estrategia"], {"trades": 0, "wins": 0, "pnl": 0.0})
+        g["trades"] += 1
+        g["wins"] += t["pnl"] > 0
+        g["pnl"] = round(g["pnl"] + t["pnl"], 6)
     cum, curve = 0.0, []
     for t in trades:
         cum += t["pnl"]
@@ -380,7 +386,7 @@ def trades_summary(path: Path, n: int = 200) -> dict:
         mdd = min(mdd, c - peak)
     return {"count": len(trades), "pnl_total": round(cum, 6), "wins": wins,
             "win_rate": (wins / len(trades)) if trades else None, "max_dd": round(mdd, 6),
-            "trades": trades[-n:][::-1], "curve": curve[-n:]}
+            "por_estrategia": by_strategy, "trades": trades[-n:][::-1], "curve": curve[-n:]}
 
 
 def venues_status(key_exists=os.path.exists) -> dict:

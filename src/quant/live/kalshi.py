@@ -66,6 +66,10 @@ class KalshiWideSpread(KalshiError, WideSpread):
     """Entrada recusada antes de mandar a ordem (a ordem manual trata como qualquer recusa da Kalshi)."""
 
 
+class KalshiPriceOffFeed(KalshiError, WideSpread):
+    """Entrada recusada: o preco do mercado nao bate com o candle (o runner pula a barra, como no spread largo)."""
+
+
 # codigos de rejeicao de exit trigger (docs.kalshi.com/margin) e o que cada um significa para o runner
 STOP_REJECTIONS = {
     "stop_loss_past_liquidation": "stop alem do preco de liquidacao (posicao alavancada demais para esse stop)",
@@ -88,6 +92,7 @@ def _error_code(text: str) -> str | None:
 class KalshiPerpsExecutor(Executor):
     MAX_BOOK_DEV = 0.03      # livro mais longe que isso do preco justo (mark) e ignorado: oferta perdida/stale
     MAX_SPREAD = 0.01        # ENTRADA recusada com spread do livro acima disso (1% do meio)
+    MAX_FEED_DEV = 0.03      # producao: ENTRADA recusada se o preco do mercado esta mais longe que isso do candle
     SLIPPAGE = 0.01          # teto de preco do limite IOC em relacao ao melhor preco do livro (1%)
     SETTLE_TRIES = 6         # espera a posicao refletir o fill (a Kalshi demora um instante a atualizar /positions)
     SETTLE_DELAY_S = 0.5
@@ -188,6 +193,14 @@ class KalshiPerpsExecutor(Executor):
             log.warning("%s: livro (%.4f) a mais de %.0f%% do preco justo (%.4f); usando o preco justo como referencia",
                         self.ticker, ref, self.MAX_BOOK_DEV * 100, mark)
             ref = mark
+        if not self.rebase and not reduce_only and price_hint > 0 and mark > 0:
+            # producao (precos da Kalshi e do feed na mesma base): preco do mercado longe do candle = dado ruim de um
+            # dos lados (candle atrasado ou preco absurdo). Nao entra; so a ENTRADA, a saida nunca e bloqueada
+            dev = abs(self._to_feed(mark) / price_hint - 1)
+            if dev > self.MAX_FEED_DEV:
+                raise KalshiPriceOffFeed(f"{self.ticker}: preco do mercado {self._to_feed(mark):.6g} esta {dev:.1%} "
+                                         f"longe do candle ({price_hint:.6g}), acima de {self.MAX_FEED_DEV:.0%}; "
+                                         "nada foi enviado")
         if self.rebase and not reduce_only and price_hint > 0:
             self.basis = (float(m["price"]) / self.unit) / price_hint
         # limite IOC cruzando o livro, com teto de 1% de slippage; compra arredonda para cima, venda para baixo

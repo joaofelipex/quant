@@ -5,7 +5,6 @@ um pedido JSON validado e dispara a unit; o resultado volta por arquivo. Recusa 
 """
 from __future__ import annotations
 
-import csv
 import json
 import logging
 import os
@@ -14,13 +13,15 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import trades_log
+
 log = logging.getLogger("quant.manual")
 
 ACTIONS = ("status", "open", "close", "stop")
 MAX_QTY = 0.05                  # teto por ordem manual no ativo unico (50 contratos de 0.001 ETH)
 MAX_USD = 200.0                 # teto por ordem manual quando o ativo e escolhido (tamanho em dolares)
 STOP_PCT_RANGE = (0.1, 20.0)    # stop em % do preco de entrada
-TRADE_FIELDS = ["ts", "origem", "side", "qty", "entrada", "saida", "pnl", "motivo"]  # = runner.TRADE_FIELDS
+TRADE_FIELDS = trades_log.FIELDS  # = runner.TRADE_FIELDS
 
 
 class OrderError(ValueError):
@@ -90,20 +91,16 @@ def _position_view(ex, price: float | None) -> dict | None:
 
 
 def _record_trade(path: Path | None, side: int, qty: float, entry: float, exit_: float, pnl: float, why: str,
-                  label: str) -> None:
+                  label: str, strategy: str = "manual") -> None:
     if path is None:
         return
-    new = not path.exists()
-    with path.open("a", newline="") as f:
-        w = csv.writer(f)
-        if new:
-            w.writerow(TRADE_FIELDS)
-        ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        w.writerow([ts, label, side, f"{qty:.6f}", f"{entry:.4f}", f"{exit_:.4f}", f"{pnl:.4f}", why])
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    trades_log.append(path, {"ts": ts, "origem": label, "side": side, "qty": f"{qty:.6f}", "entrada": f"{entry:.4f}",
+                             "saida": f"{exit_:.4f}", "pnl": f"{pnl:.4f}", "motivo": why, "estrategia": strategy})
 
 
 def execute(req: dict, ex, *, price_fn, kill_file: Path | None = None, trades_path: Path | None = None,
-            save_basis=None, label: str = "kalshi/testnet", why: str = "manual") -> dict:
+            save_basis=None, label: str = "kalshi/testnet", why: str = "manual", strategy: str = "manual") -> dict:
     """Executa um pedido ja validado. Devolve ``{ok, msg, aviso?, position}``; nunca levanta por regra de negocio."""
     from .live.kalshi import KalshiError, StopRejected
 
@@ -167,7 +164,7 @@ def execute(req: dict, ex, *, price_fn, kill_file: Path | None = None, trades_pa
         entry_fee = fill.fee if entry_fee is None else entry_fee * qty / pos.qty
         pnl = (fill.price - pos.entry) * pos.side * qty - fill.fee - entry_fee
         try:
-            _record_trade(trades_path, pos.side, qty, pos.entry, fill.price, pnl, why, label)
+            _record_trade(trades_path, pos.side, qty, pos.entry, fill.price, pnl, why, label, strategy)
         except OSError:
             log.exception("nao consegui gravar o historico de trades")
     return {"ok": True, "msg": f"posicao fechada, PnL {pnl:+.4f}", "position": _position_view(ex, price)}

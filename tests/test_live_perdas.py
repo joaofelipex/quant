@@ -50,6 +50,19 @@ def test_saida_pela_corretora_usa_o_resultado_executado(tmp_path):
     assert not r.anomaly_file.exists()  # 32 < 3 x 20
 
 
+def test_stop_da_corretora_registra_slippage_e_taxa(tmp_path):
+    ex = BrokerExecutor(Exit(price=68.0, gross=-32.0, fee=0.5, by_stop=True))
+    _, _, trade = closed_by_broker(tmp_path, ex)
+    assert float(trade["slip_saida_bps"]) == pytest.approx(1500.0)  # stop em 80, executado em 68
+    assert trade["slip_entrada_bps"] != "" and float(trade["taxa"]) >= 0.5
+    assert trade["estrategia"] == "trend_1h"
+
+
+def test_saida_estimada_nao_inventa_custo(tmp_path):
+    _, _, trade = closed_by_broker(tmp_path, BrokerExecutor(None))
+    assert trade["slip_saida_bps"] == "" and trade["taxa"] == ""
+
+
 def test_fechamento_que_nao_foi_stop_diz_isso(tmp_path):
     _, _, trade = closed_by_broker(tmp_path, BrokerExecutor(Exit(110.0, 10.0, 0.0, by_stop=False)))
     assert trade["motivo"] == "fechada fora do runner" and float(trade["pnl"]) == pytest.approx(10.0)

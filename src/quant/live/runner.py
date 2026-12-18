@@ -11,7 +11,6 @@ Garantias (cada uma tem teste em ``tests/test_live_robustez.py``):
 """
 from __future__ import annotations
 
-import csv
 import json
 import logging
 import threading
@@ -21,6 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .. import trades_log
 from .executor import Executor, InsufficientFunds, WideSpread
 from .feed import TIMEFRAME_SECONDS, Feed
 from .risk import RiskManager
@@ -30,7 +30,9 @@ log = logging.getLogger("quant.live")
 # estrategia: barras canonicas -> DataFrame com colunas ``signal`` (+1/-1/0) e ``atr`` (como no backtest)
 SignalFn = Callable[[pd.DataFrame], pd.DataFrame]
 
-TRADE_FIELDS = ["ts", "origem", "side", "qty", "entrada", "saida", "pnl", "motivo"]
+TRADE_FIELDS = trades_log.FIELDS
+
+
 def _px(x: float) -> str:
     """Preco no CSV: 4 casas para precos normais; algarismos significativos para ativos baratos (0.0551)."""
     return f"{x:.4f}" if abs(x) >= 1 else f"{x:.8g}"
@@ -66,7 +68,8 @@ class Runner:
                  now_fn: Callable[[], pd.Timestamp] = _utc_now, trades_path: str | Path | None = None,
                  label: str = "", notional: float | None = None, long_only: bool = False,
                  flow_gate: Callable[[int], bool] | None = None, trail_atr: float = 0.0, vol_size: bool = False,
-                 anomaly_file: str | Path | None = None):
+                 anomaly_file: str | Path | None = None, strategy: str = "trend_1h"):
+        self.strategy = strategy  # rotulo da regra no historico de trades (coluna ``estrategia``)
         self.feed, self.executor, self.risk, self.signals = feed, executor, risk, signals
         self.qty, self.stop_atr, self.warmup = qty, stop_atr, warmup
         self.long_only = long_only  # so ABRE comprado; o sinal de venda continua fechando uma compra aberta
@@ -129,19 +132,22 @@ class Runner:
             self.stop = self.stop_dist = self.entry = self.ext = None
 
     def _record_trade(self, ts: pd.Timestamp, side: int, qty: float, entry: float, exit_: float, pnl: float,
-                      why: str) -> None:
-        """Acrescenta o trade fechado ao historico CSV (nunca derruba o runner se o disco falhar)."""
+                      why: str, *, ref_exit: float | None = None, fee: float | None = None) -> None:
+        """Acrescenta o trade fechado ao historico CSV (nunca derruba o runner se o disco falhar).
+
+        Custo medido: ``slip_*_bps`` = quanto o preco executado ficou pior que o pretendido (positivo = custo) e
+        ``taxa`` = taxas em USD da ida e da volta. Em branco quando nao foi medido (ex.: saida so estimada)."""
         if self.trades_path is None:
             return
+        ref_in = (self.entry or {}).get("ref")
         try:
             with _TRADES_LOCK:
-                new = not self.trades_path.exists()
-                with self.trades_path.open("a", newline="") as f:
-                    w = csv.writer(f)
-                    if new:
-                        w.writerow(TRADE_FIELDS)
-                    w.writerow([str(ts), self.label, side, f"{qty:.6f}", _px(entry), _px(exit_), f"{pnl:.4f}",
-                                why])
+                trades_log.append(self.trades_path, {
+                    "ts": str(ts), "origem": self.label, "side": side, "qty": f"{qty:.6f}", "entrada": _px(entry),
+                    "saida": _px(exit_), "pnl": f"{pnl:.4f}", "motivo": why, "estrategia": self.strategy,
+                    "slip_entrada_bps": trades_log.slip_bps(side, entry, ref_in, entering=True),
+                    "slip_saida_bps": trades_log.slip_bps(side, exit_, ref_exit, entering=False),
+                    "taxa": "" if fee is None else f"{fee:.4f}"})
         except OSError:
             log.exception("nao consegui gravar o historico de trades")
 
@@ -202,7 +208,8 @@ class Runner:
             gross = sum((f.price - pos.entry) * pos.side * f.qty for f in fills)
             pnl = gross - saida - self._entry_fee(qty, saida)
             self.risk.record_trade(pnl, ts)
-            self._record_trade(ts, pos.side, qty, pos.entry, fills[-1].price, pnl, why)
+            self._record_trade(ts, pos.side, qty, pos.entry, fills[-1].price, pnl, why, ref_exit=price,
+                               fee=saida + self._entry_fee(qty, saida))
             log.info("saida (%s) @ %.4f pnl=%.2f", why, fills[-1].price, pnl)
             self._check_anomaly(gross, qty, ts)
         if rest is not None:  # sobrou posicao: NAO apaga o estado nem os stops; trava entradas ate alguem olhar
@@ -236,17 +243,20 @@ class Runner:
             if self.entry is not None:  # fechada fora do runner (tipicamente o stop da corretora disparou)
                 e = self.entry
                 real = self._exit_result(e)
+                ref_exit = fee = None
                 if real is not None:  # o que a corretora executou de fato
                     price, gross = real.price, real.gross
                     pnl = gross - real.fee - self._entry_fee(e["qty"], real.fee)
                     why = "stop da corretora" if real.by_stop else "fechada fora do runner"
+                    fee = real.fee + self._entry_fee(e["qty"], real.fee)
+                    ref_exit = float(self.stop) if real.by_stop and self.stop else None
                 else:  # estimativa: saiu no stop, pagando na saida a mesma taxa da entrada
                     price = float(self.stop)
                     gross = (price - e["price"]) * e["side"] * e["qty"]
                     pnl = gross - 2 * float(e.get("fee") or 0.0)
                     why = "stop da corretora (estimado)"
                 self.risk.record_trade(pnl, now)
-                self._record_trade(now, e["side"], e["qty"], e["price"], price, pnl, why)
+                self._record_trade(now, e["side"], e["qty"], e["price"], price, pnl, why, ref_exit=ref_exit, fee=fee)
                 log.warning("posicao fechada fora do runner (%s); pnl %.2f", why, pnl)
                 self._check_anomaly(gross, e["qty"], now)
                 self._cancel_stops()
@@ -342,7 +352,8 @@ class Runner:
             result = "sem_fluxo"
         if pos is None and entry_sig != 0 and result == "ok" and atr_ok:
             weight = self._weight(sigs, float(last["close"]))
-            ok, why = self.risk.check_entry(self._size(float(last["close"]), weight), now, bar_close)
+            size = self._size(float(last["close"]), weight)
+            ok, why = self.risk.check_entry(size, now, bar_close, usd=size * float(last["close"]))
             if ok and self.anomaly_file is not None and self.anomaly_file.exists():
                 ok, why = False, "perda anormal pendente de revisao"
             if ok:
@@ -371,7 +382,8 @@ class Runner:
         self.stop, self.entry = hint - sig * self.stop_dist, None  # provisorios; salvos antes de mandar a ordem
         self._save()
         fill = self.executor.market_order(sig, self._size(hint, weight), hint)
-        self.entry = {"side": sig, "qty": fill.qty, "price": fill.price, "fee": fill.fee, "ts": now.timestamp()}
+        self.entry = {"side": sig, "qty": fill.qty, "price": fill.price, "fee": fill.fee, "ts": now.timestamp(),
+                      "ref": hint}  # ``ref``: preco pretendido, para medir o slippage da entrada
         self.ext = fill.price
         self.stop = fill.price - sig * self.stop_dist
         log.info("entrada %+d @ %.4f stop=%.4f", sig, fill.price, self.stop)

@@ -63,6 +63,31 @@ def make_signals(env=os.environ.get):
     return signals
 
 
+LIVE_VOL_WEIGHT_MAX = 2.0  # o tamanho por volatilidade pode chegar a 2x o valor por entrada (runner._weight)
+
+
+def live_limits(env, venue: str) -> dict:
+    """Limites OBRIGATORIOS do modo real, sem valor padrao: quem liga o modo real escolhe cada numero de proposito.
+
+    Exige valor por entrada (USD), perda maxima no dia e perda maxima acumulada, e uma frase de confirmacao que repete
+    os tres numeros: mudar um limite exige reconfirmar. Nada aqui libera a estrategia (regra do README).
+    """
+    nomes = {"notional": "QUANT_NOTIONAL", "daily": "QUANT_MAX_DAILY_LOSS", "cum": "QUANT_MAX_CUM_LOSS"}
+    faltam = [v for v in nomes.values() if not env(v)]
+    if faltam:
+        raise SystemExit(f"modo live exige, sem valor padrao: {', '.join(faltam)}")
+    try:
+        lim = {k: float(env(v)) for k, v in nomes.items()}
+    except ValueError as e:
+        raise SystemExit(f"limite do modo live nao e numero: {e}") from e
+    if any(not v > 0 for v in lim.values()):
+        raise SystemExit("limites do modo live devem ser maiores que zero")
+    frase = f"{venue}:{lim['notional']:g}:{lim['daily']:g}:{lim['cum']:g}"
+    if env("QUANT_LIVE_CONFIRM") != frase:
+        raise SystemExit(f"modo live: confirme os limites com QUANT_LIVE_CONFIRM={frase}")
+    return lim
+
+
 def build_runner() -> Runner:
     env = os.environ.get
     mode = env("QUANT_MODE", "paper")  # paper | testnet | live
@@ -90,18 +115,24 @@ def build_runner() -> Runner:
         raise SystemExit(f"QUANT_MODE invalido: {mode}")
 
     qty = float(env("QUANT_QTY", "0.01"))
-    risk = RiskManager(RiskLimits(max_qty=float(env("QUANT_MAX_QTY", str(qty))),
-                                  max_daily_loss=float(env("QUANT_MAX_DAILY_LOSS", "20"))))
+    live = live_limits(env, venue) if mode == "live" else None
+    cum = env("QUANT_MAX_CUM_LOSS")
+    risk = RiskManager(RiskLimits(
+        max_qty=float("inf") if live else float(env("QUANT_MAX_QTY", str(qty))),
+        max_daily_loss=live["daily"] if live else float(env("QUANT_MAX_DAILY_LOSS", "20")),
+        max_order_usd=live["notional"] * LIVE_VOL_WEIGHT_MAX * 1.001 if live else None,
+        max_cum_loss=live["cum"] if live else (float(cum) if cum else None)))
 
     signals = make_signals(env)
 
     feed = build_feed(mode, symbol, tfm, kind, env("QUANT_FEED", "auto"), venue)
-    return Runner(feed, executor, risk, signals, qty=qty,
+    return Runner(feed, executor, risk, signals, qty=qty, notional=live["notional"] if live else None,
                   timeframe=tfm, stop_atr=float(env("QUANT_STOP_ATR", "2.0")),
                   long_only=env("QUANT_DIRECTION", "both") == "long",
                   state_path=env("QUANT_STATE", "live_state.json"), kill_file=env("QUANT_KILL_FILE", "KILL"),
                   trades_path=env("QUANT_TRADES_LOG") or None, label=f"{venue}/{mode}",
-                  anomaly_file=Path(env("QUANT_STATE", "live_state.json")).parent / ANOMALY_FILE)
+                  anomaly_file=Path(env("QUANT_STATE", "live_state.json")).parent / ANOMALY_FILE,
+                  strategy=env("QUANT_STRATEGY", "trend_1h"))
 
 
 def flow_gate(asset: str, minimum: float, snap=None):
@@ -145,7 +176,9 @@ def build_multi(env=os.environ.get) -> MultiRunner:
             else:
                 feed = KalshiFeed(assets_mod.ticker(a), tfm, env="demo")
             loss = float(env("QUANT_MAX_DAILY_LOSS", "20"))
-            risk = RiskManager(RiskLimits(max_qty=float("inf"), max_daily_loss=loss))
+            cum = env("QUANT_MAX_CUM_LOSS")
+            risk = RiskManager(RiskLimits(max_qty=float("inf"), max_daily_loss=loss,
+                                          max_cum_loss=float(cum) if cum else None))
             return Runner(feed, ex, risk, signals, qty=0.0, notional=notional, timeframe=tfm,
                           stop_atr=float(env("QUANT_STOP_ATR", "2.0")),
                           long_only=env("QUANT_DIRECTION", "both") == "long",
@@ -153,7 +186,7 @@ def build_multi(env=os.environ.get) -> MultiRunner:
                           kill_file=kill, trades_path=trades, label=f"{venue}/{mode}:{a}",
                           flow_gate=flow_gate(a, flow_min) if flow_min > 0 else None,
                           trail_atr=float(env("QUANT_TRAIL_ATR", "0")), vol_size=env("QUANT_VOL_SIZE", "0") == "1",
-                          anomaly_file=state_dir / ANOMALY_FILE)
+                          anomaly_file=state_dir / ANOMALY_FILE, strategy=env("QUANT_STRATEGY", "trend_1h"))
         except Exception:  # noqa: BLE001 - um mercado fora do ar nao pode impedir os outros de subirem
             log.exception("nao consegui preparar %s; seguindo sem ele", a)
             return None
