@@ -140,11 +140,12 @@ class Runner:
         if self.trades_path is None:
             return
         ref_in = (self.entry or {}).get("ref")
+        quem = (self.entry or {}).get("estrategia") or self.strategy  # o trade conta para quem abriu
         try:
             with _TRADES_LOCK:
                 trades_log.append(self.trades_path, {
                     "ts": str(ts), "origem": self.label, "side": side, "qty": f"{qty:.6f}", "entrada": _px(entry),
-                    "saida": _px(exit_), "pnl": f"{pnl:.4f}", "motivo": why, "estrategia": self.strategy,
+                    "saida": _px(exit_), "pnl": f"{pnl:.4f}", "motivo": why, "estrategia": quem,
                     "slip_entrada_bps": trades_log.slip_bps(side, entry, ref_in, entering=True),
                     "slip_saida_bps": trades_log.slip_bps(side, exit_, ref_exit, entering=False),
                     "taxa": "" if fee is None else f"{fee:.4f}"})
@@ -383,7 +384,8 @@ class Runner:
         self._save()
         fill = self.executor.market_order(sig, self._size(hint, weight), hint)
         self.entry = {"side": sig, "qty": fill.qty, "price": fill.price, "fee": fill.fee, "ts": now.timestamp(),
-                      "ref": hint}  # ``ref``: preco pretendido, para medir o slippage da entrada
+                      "ref": hint,  # ``ref``: preco pretendido, para medir o slippage da entrada
+                      "estrategia": self.strategy}  # quem abriu (o ativo pode mudar de estrategia com a posicao aberta)
         self.ext = fill.price
         self.stop = fill.price - sig * self.stop_dist
         log.info("entrada %+d @ %.4f stop=%.4f", sig, fill.price, self.stop)

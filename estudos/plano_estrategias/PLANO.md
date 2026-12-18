@@ -30,14 +30,31 @@ nunca por resultado.
 | trend em multimercado e com peso do robô | reprovadas |
 | trend em 81 ações (`trend_acoes`, 17/12) | reprovada, 0 de 6 critérios |
 
-## 3. Limites técnicos do robô (lidos no código em 18/12)
+## 3. Limites técnicos do robô (lidos no código em 18/12; atualizado no mesmo dia)
 
-- Um processo tem **uma** regra para todos os ativos (`QUANT_DIRECTION`, `QUANT_TIMEFRAME` etc. são globais).
-- A Kalshi tem **uma posição líquida por mercado**: duas estratégias no mesmo ativo se anulariam. Por isso não rodo
-  duas estratégias de posição no mesmo ativo ao mesmo tempo.
-- O `trades.csv` registra `kalshi/testnet:ATIVO`, sem identificar a estratégia. Cada estratégia nova precisa de um
-  rótulo próprio antes de rodar junto com outra.
+- ~~Um processo tem uma regra para todos os ativos.~~ Resolvido no código (ainda não na VM): `QUANT_STRATEGIES` cria
+  estratégias com regra própria, como no exemplo abaixo.
+- A Kalshi tem **uma posição líquida por mercado**: duas estratégias no mesmo ativo se anulariam. O robô **recusa
+  subir** se um ativo estiver em duas estratégias.
+- ~~O `trades.csv` não identifica a estratégia.~~ Resolvido no código: coluna `estrategia`, que conta o trade para quem
+  abriu a posição, mesmo se o ativo mudar de estratégia com ela aberta.
 - O feed da Kalshi só tem 1 min, 5 min, 15 min e 1 h. Operar 4 h exige reamostrar a partir de 1 h (código novo).
+
+Exemplo de `runtime.env` com duas estratégias (só ilustração, **não aplicado**):
+
+```
+QUANT_ASSETS=BTC,ETH,SOL,XRP,BNB,NVDA,AAPL     # todos os ativos do robô (o painel lê daqui)
+QUANT_STRATEGY=trend_1h                        # rótulo da regra global, que fica com o que sobrar
+QUANT_STRATEGIES=acoes_long
+QUANT_ACOES_LONG_ASSETS=NVDA,AAPL              # precisam estar também em QUANT_ASSETS
+QUANT_ACOES_LONG_DIRECTION=long                # o que não for trocado vem da regra global
+```
+
+Cada estratégia pode trocar: `DIRECTION`, `TIMEFRAME`, `DONCHIAN`, `ER`, `STOP_ATR`, `TRAIL_ATR`, `VOL_SIZE`,
+`NOTIONAL`, `MAX_DAILY_LOSS`, `FLOW_MIN`, com as mesmas faixas do painel. Valem para todas juntas: perda do dia somada
+(`QUANT_MAX_TOTAL_LOSS`), perda acumulada, `ANOMALIA` e `KILL`. O painel ainda mostra só a regra global e não edita
+estratégias (só pela VM). Ele também avalia "barra atrasada" pelo tempo gráfico global, então deixe a regra global
+no maior tempo gráfico.
 
 ## 4. Estratégias do plano
 

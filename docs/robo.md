@@ -80,6 +80,13 @@ Editáveis pelo painel (validados em [`control.py`](../src/quant/control.py)); e
 | `QUANT_MAX_DAILY_LOSS` | até 1000 | perda do dia por ativo |
 | `QUANT_MAX_TOTAL_LOSS` | até 100000 | perda do dia somada |
 
+Várias estratégias (só no modo de vários ativos, só por edição do `runtime.env` na VM; o painel não edita):
+`QUANT_STRATEGIES=nome1,nome2` e, para cada uma, `QUANT_<NOME>_ASSETS` (subconjunto de `QUANT_ASSETS`) e, se quiser,
+`QUANT_<NOME>_<CHAVE>` para `DIRECTION`, `TIMEFRAME`, `DONCHIAN`, `ER`, `STOP_ATR`, `TRAIL_ATR`, `VOL_SIZE`,
+`NOTIONAL`, `MAX_DAILY_LOSS` ou `FLOW_MIN`. O que sobra de `QUANT_ASSETS` fica na regra global, rotulada por
+`QUANT_STRATEGY`. Um ativo em duas estratégias impede o robô de subir. Detalhes em
+[`estrategias.py`](../src/quant/live/estrategias.py).
+
 ## Preços
 
 Os 20 ativos de cripto do catálogo usam as barras públicas da Binance; os demais usam as velas da própria Kalshi.

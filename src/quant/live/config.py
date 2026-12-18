@@ -8,7 +8,7 @@ from pathlib import Path
 
 from quant.strategies import trend_follow as tf
 
-from . import ANOMALY_FILE
+from . import ANOMALY_FILE, estrategias
 from . import assets as assets_mod
 from .executor import BinanceFuturesExecutor, PaperExecutor
 from .feed import CcxtFeed, KalshiFeed, PublicSpotFeed
@@ -94,6 +94,8 @@ def build_runner() -> Runner:
     symbol, tfm = env("QUANT_SYMBOL", "ETH/USDT:USDT"), env("QUANT_TIMEFRAME", "5m")
     venue = env("QUANT_VENUE", "binance")  # binance | kalshi | polymarket
     kind = env("QUANT_TESTNET_KIND", "testnet")  # testnet (sandbox legado) | demo (Demo Trading)
+    if (env("QUANT_STRATEGIES") or "").strip():
+        raise SystemExit("QUANT_STRATEGIES so vale com QUANT_ASSETS (varios ativos); com um ativo so ha uma regra")
 
     if mode == "paper":
         executor = PaperExecutor()
@@ -148,24 +150,29 @@ def flow_gate(asset: str, minimum: float, snap=None):
 
 
 def build_multi(env=os.environ.get) -> MultiRunner:
-    """Um runner por ativo de ``QUANT_ASSETS`` (so Kalshi). Tamanho por valor: ``QUANT_NOTIONAL`` (USD) por entrada."""
+    """Um runner por ativo de ``QUANT_ASSETS`` (so Kalshi), cada um com a regra da sua estrategia (``estrategias``:
+    sem ``QUANT_STRATEGIES`` todos usam a regra global). Tamanho por valor: ``QUANT_NOTIONAL`` (USD) por entrada."""
     mode, venue = env("QUANT_MODE", "paper"), env("QUANT_VENUE", "binance")
     if venue != "kalshi" or mode != "testnet":
         raise SystemExit("QUANT_ASSETS (varios ativos) so funciona com QUANT_VENUE=kalshi e QUANT_MODE=testnet (demo)")
     try:
-        names = assets_mod.parse(env("QUANT_ASSETS", ""))
+        plano = estrategias.montar(env)
     except ValueError as e:
         raise SystemExit(str(e)) from e
-    tfm, kind = env("QUANT_TIMEFRAME", "5m"), env("QUANT_TESTNET_KIND", "testnet")
-    notional = float(env("QUANT_NOTIONAL", "25"))
+    kind = env("QUANT_TESTNET_KIND", "testnet")
     state_dir = Path(env("QUANT_STATE", "live_state.json")).parent
     kill, trades = env("QUANT_KILL_FILE", "KILL"), env("QUANT_TRADES_LOG") or None
+    cum = env("QUANT_MAX_CUM_LOSS")
+    signals = {est.nome: make_signals(est.env) for est in plano}
+    for est in plano:
+        log.info("%s", estrategias.descrever(est))
 
-    signals = make_signals(env)
-    flow_min = float(env("QUANT_FLOW_MIN", "0"))  # 0 = sem filtro de fluxo
-
-    def prepare(a: str) -> Runner | None:
+    def prepare(item: tuple[str, estrategias.Estrategia]) -> Runner | None:
+        a, est = item
+        e = est.env  # a regra desta estrategia (o que ela nao troca vem do global)
         try:
+            tfm, notional = e("QUANT_TIMEFRAME", "5m"), float(e("QUANT_NOTIONAL", "25"))
+            flow_min = float(e("QUANT_FLOW_MIN", "0"))  # 0 = sem filtro de fluxo
             ex = build_kalshi(mode, env, assets_mod.ticker(a))
             if ex.contract_price * ex.min_qty > notional * 1.5:  # 1 contrato ja passaria muito do valor por entrada
                 log.warning("%s fora: o menor contrato vale %.2f USD (> 1,5 x %.2f); aumente QUANT_NOTIONAL",
@@ -175,25 +182,26 @@ def build_multi(env=os.environ.get) -> MultiRunner:
                 feed = build_feed(mode, assets_mod.symbol(a), tfm, kind, env("QUANT_FEED", "auto"), venue)
             else:
                 feed = KalshiFeed(assets_mod.ticker(a), tfm, env="demo")
-            loss = float(env("QUANT_MAX_DAILY_LOSS", "20"))
-            cum = env("QUANT_MAX_CUM_LOSS")
-            risk = RiskManager(RiskLimits(max_qty=float("inf"), max_daily_loss=loss,
+            risk = RiskManager(RiskLimits(max_qty=float("inf"), max_daily_loss=float(e("QUANT_MAX_DAILY_LOSS", "20")),
                                           max_cum_loss=float(cum) if cum else None))
-            return Runner(feed, ex, risk, signals, qty=0.0, notional=notional, timeframe=tfm,
-                          stop_atr=float(env("QUANT_STOP_ATR", "2.0")),
-                          long_only=env("QUANT_DIRECTION", "both") == "long",
+            return Runner(feed, ex, risk, signals[est.nome], qty=0.0, notional=notional, timeframe=tfm,
+                          stop_atr=float(e("QUANT_STOP_ATR", "2.0")),
+                          long_only=e("QUANT_DIRECTION", "both") == "long",
                           state_path=state_dir / f"live_state.{a}.json",
                           kill_file=kill, trades_path=trades, label=f"{venue}/{mode}:{a}",
                           flow_gate=flow_gate(a, flow_min) if flow_min > 0 else None,
-                          trail_atr=float(env("QUANT_TRAIL_ATR", "0")), vol_size=env("QUANT_VOL_SIZE", "0") == "1",
-                          anomaly_file=state_dir / ANOMALY_FILE, strategy=env("QUANT_STRATEGY", "trend_1h"))
+                          trail_atr=float(e("QUANT_TRAIL_ATR", "0")), vol_size=e("QUANT_VOL_SIZE", "0") == "1",
+                          anomaly_file=state_dir / ANOMALY_FILE, strategy=est.nome)
         except Exception:  # noqa: BLE001 - um mercado fora do ar nao pode impedir os outros de subirem
             log.exception("nao consegui preparar %s; seguindo sem ele", a)
             return None
 
     # cada ativo faz 2 chamadas de rede ao subir (mercado + feed): em paralelo, 145 sobem em segundos, nao em minutos
-    with ThreadPoolExecutor(max_workers=min(12, len(names))) as pool:
-        runners = {a: r for a, r in zip(names, pool.map(prepare, names), strict=True) if r is not None}
+    items = [(a, est) for est in plano for a in est.ativos]
+    if not items:
+        raise SystemExit("QUANT_ASSETS vazio: nenhum ativo para operar")
+    with ThreadPoolExecutor(max_workers=min(12, len(items))) as pool:
+        runners = {a: r for (a, _), r in zip(items, pool.map(prepare, items), strict=True) if r is not None}
     if not runners:
         raise SystemExit("nenhum dos ativos de QUANT_ASSETS pode ser operado agora (veja o log acima)")
     total = env("QUANT_MAX_TOTAL_LOSS")
