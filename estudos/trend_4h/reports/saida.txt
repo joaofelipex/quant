@@ -1,0 +1,31 @@
+﻿333 trades em 5 moedas (5 a 5 ao mesmo tempo), 2020-09-01 a 2026-10-31
+estrategia retorno  +260.1% | Sharpe  0.43 | maior queda -234.2%
+cesta      retorno  +462.1% | Sharpe  1.06 | maior queda -126.1%
+por moeda (soma dos retornos por trade, ja com custo e funding):
+  BNB: 62 trades, +47.1%, bruto medio +435.0 bps x peso, custo 38 bps
+  BTC: 56 trades, +88.6%, bruto medio +945.0 bps x peso, custo 39 bps
+  ETH: 70 trades, +46.7%, bruto medio +476.5 bps x peso, custo 51 bps
+  SOL: 71 trades, +105.5%, bruto medio +915.5 bps x peso, custo 53 bps
+  XRP: 74 trades, -27.8%, bruto medio -71.4 bps x peso, custo 74 bps
+  2020 retorno    +3.6% | Sharpe  0.25 | maior queda  -16.2% | cesta +32%
+  2021 retorno  +133.4% | Sharpe  0.64 | maior queda -234.2% | cesta +303%
+  2022 retorno    +4.9% | Sharpe  0.11 | maior queda  -36.9% | cesta -93%
+  2023 retorno   +79.0% | Sharpe  1.19 | maior queda  -53.3% | cesta +117%
+  2024 retorno   +25.8% | Sharpe  0.36 | maior queda  -48.2% | cesta +100%
+  2025 retorno   -31.0% | Sharpe -0.72 | maior queda  -51.0% | cesta +14%
+  2026 retorno   +44.5% | Sharpe  1.07 | maior queda  -21.8% | cesta -12%
+  so comprado: +298.7% (soma por trade)
+  so vendido: -38.6% (soma por trade)
+total por trade +260.1%; sem os 5 melhores +67.4%
+custo dobrado: retorno  +220.0% | Sharpe  0.36 | maior queda -235.4%
+alfa -6.6% a.a. (t -0.15), beta +0.65
+PSR 0.846 | DSR com 65 tentativas 0.107
+
+CRITERIOS
+  PASSA  1 liquido > 0
+  FALHA  2 Sharpe >= 0,5
+  PASSA  3 maioria dos anos positiva
+  PASSA  4 positivo sem os 5 melhores
+  PASSA  5 positivo com custo dobrado
+  FALHA  6 alfa > 0 com t > 2
+=> 4 de 6

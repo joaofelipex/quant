@@ -74,6 +74,9 @@ anos positiva; (4) positivo sem os 5 melhores trades; (5) positivo com custo dob
 com t > 2 (Newey-West, 10 defasagens). Se falhar, fica registrado e a 4 h não vai para a demo. Se passar, o passo
 seguinte (código de 4 h) é um pedido separado.
 
+> **Resultado de C (18/12): reprovada, 4 de 6 critérios** (Sharpe 0,43; alfa -6,6% a.a., t -0,15). Ver
+> [`trend_4h/README.md`](../trend_4h/README.md). O código de 4 h não será escrito.
+
 **D. Estratégia de IA (`quant-agent`).** Não verifiquei se está ligada. Passo do plano: ler o estado dela na VM (só
 leitura) e separar os trades dela pela origem. Não ligo nem mudo nada sem sim.
 
@@ -81,6 +84,10 @@ leitura) e separar os trades dela pela origem. Não ligo nem mudo nada sem sim.
 variante, mesmos 6 critérios de C com a cesta das 31 como comparação. **Expectativa baixa:** no teste de 81 ações o lado
 comprado rendeu +29,6% contra +172,7% da cesta mantida, então o critério (6) provavelmente falha. Entra no plano
 por ser barato (minutos) e para fechar a pergunta com número.
+
+> **Resultado de E (18/12): não passa, 5 de 6** (alfa +2,3% a.a., t 0,79; Sharpe 0,91, maior queda -16% contra -38% da
+> cesta). Com viés de escolha: a lista nasceu do volume de 2026. Ver
+> [`trend_acoes_liquidas/README.md`](../trend_acoes_liquidas/README.md). Ações não entram no robô.
 
 **F. Carry de funding, momentum entre ativos, trend em ações comprado e vendido.** Já reprovados: não voltam sem dado
 novo ou hipótese nova.

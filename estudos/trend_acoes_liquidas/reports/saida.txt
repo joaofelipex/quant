@@ -1,0 +1,30 @@
+﻿31 acoes (AAPL AMAT AMD AMZN AVGO BRKB COST CSCO DELL GOOGL INTC JNJ JPM LLY LRCX META MRVL MSFT MU NFLX NVDA ORCL PANW PLTR TSLA TSM UNH V WDC WMT XOM), 1759 trades de compra, 2018-01-02 a 2026-10-30
+fora pela regra de dados: {'ANT': 'sem dado', 'ASML': 'sem dado', 'CRWD': 'sem dado', 'GEV': 'sem dado', 'SKHY': 'sem dado', 'SNDK': 'sem dado', 'SPCX': 'sem dado', 'STX': 'sem dado'}
+por trade (bps): bruto +182.7, custo 26.1, acerto 19%; spread mediano 2.1 bps
+liquido         retorno   +91.3% | Sharpe  0.91 | maior queda  -16.3%
+sem custo       retorno  +107.1% | Sharpe  1.08 | maior queda  -15.4%
+custo dobrado   retorno   +75.5% | Sharpe  0.75 | maior queda  -18.0%
+cesta mantida   retorno  +261.1% | Sharpe  1.21 | maior queda  -38.5%
+2018            retorno    -1.0% | Sharpe -0.17 | maior queda   -4.5% | cesta +1%
+2019            retorno    +3.9% | Sharpe  0.57 | maior queda   -6.3% | cesta +39%
+2020            retorno   +12.7% | Sharpe  1.00 | maior queda   -8.9% | cesta +49%
+2021            retorno   +11.4% | Sharpe  1.43 | maior queda   -6.5% | cesta +33%
+2022            retorno   -14.8% | Sharpe -1.88 | maior queda  -16.3% | cesta -29%
+2023            retorno   +20.9% | Sharpe  1.77 | maior queda   -7.0% | cesta +53%
+2024            retorno   +11.4% | Sharpe  1.05 | maior queda   -5.3% | cesta +37%
+2025            retorno   +23.1% | Sharpe  1.82 | maior queda   -5.5% | cesta +40%
+2026            retorno   +23.7% | Sharpe  1.38 | maior queda  -16.2% | cesta +38%
+
+alfa contra a cesta +2.3% a.a. (t = 0.79), beta +0.27
+sem os melhores trades: 5: +56.2%, 16: +25.8%
+acoes positivas sozinhas: 24 de 31
+PSR 0.996 | DSR com 66 tentativas 0.626
+
+CRITERIOS
+  PASSA  1 liquido > 0
+  PASSA  2 Sharpe >= 0,5
+  PASSA  3 maioria dos anos positiva
+  PASSA  4 positivo sem os 5 melhores
+  PASSA  5 positivo com custo dobrado
+  FALHA  6 alfa > 0 com t > 2
+=> 5 de 6
